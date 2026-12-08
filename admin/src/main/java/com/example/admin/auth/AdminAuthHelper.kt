@@ -8,7 +8,6 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
-import com.example.admin.R
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -24,6 +23,19 @@ import kotlinx.coroutines.withContext
 
 private const val TAG = "AdminAuth"
 
+private fun resolveAdminWebClientId(context: Context): String? {
+    return try {
+        val resId = context.resources.getIdentifier(
+            "default_web_client_id",
+            "string",
+            context.packageName
+        )
+        if (resId != 0) context.getString(resId).takeIf { it.isNotBlank() } else null
+    } catch (_: Exception) {
+        null
+    }
+}
+
 fun attemptAdminAutoSignIn(
     context: Context,
     credentialManager: CredentialManager,
@@ -35,9 +47,8 @@ fun attemptAdminAutoSignIn(
         onAuthSuccess()
         return
     }
-    val clientId = try {
-        context.getString(R.string.default_web_client_id)
-    } catch (_: Exception) {
+    val clientId = resolveAdminWebClientId(context)
+    if (clientId == null) {
         onUnauthenticated()
         return
     }
@@ -76,10 +87,9 @@ fun onAdminGoogleSignInClicked(
     scope: CoroutineScope,
     onAuthCancelled: () -> Unit = {}
 ) {
-    val clientId = try {
-        context.getString(R.string.default_web_client_id)
-    } catch (_: Exception) {
-        onAuthError("Google Sign-In client ID missing.")
+    val clientId = resolveAdminWebClientId(context)
+    if (clientId == null) {
+        onAuthError("Google Sign-In client ID missing (add google-services.json).")
         return
     }
     val activity = context as? Activity

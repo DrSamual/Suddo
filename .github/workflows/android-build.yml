@@ -66,6 +66,32 @@ jobs:
             echo "KEY_PASSWORD=$CI_PASS" >> "$GITHUB_ENV"
           fi
 
+      - name: Prepare Google Services Config
+        env:
+          APP_GS_SECRET: ${{ secrets.APP_GOOGLE_SERVICES_JSON }}
+          ADMIN_GS_SECRET: ${{ secrets.ADMIN_GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ ! -f app/google-services.json ] && [ -n "$APP_GS_SECRET" ]; then
+            if echo "$APP_GS_SECRET" | grep -q '^{'; then
+              printf '%s' "$APP_GS_SECRET" > app/google-services.json
+            else
+              printf '%s' "$APP_GS_SECRET" | base64 -d > app/google-services.json
+            fi
+          fi
+          if [ ! -f admin/google-services.json ] && [ -n "$ADMIN_GS_SECRET" ]; then
+            if echo "$ADMIN_GS_SECRET" | grep -q '^{'; then
+              printf '%s' "$ADMIN_GS_SECRET" > admin/google-services.json
+            else
+              printf '%s' "$ADMIN_GS_SECRET" | base64 -d > admin/google-services.json
+            fi
+          fi
+          if [ ! -f app/google-services.json ]; then
+            echo "::warning::app/google-services.json is missing! Firebase & Google Sign-In will not initialize unless app/google-services.json is committed or APP_GOOGLE_SERVICES_JSON secret is set."
+          fi
+          if [ ! -f admin/google-services.json ]; then
+            echo "::warning::admin/google-services.json is missing! Admin Firebase & Google Sign-In will not initialize unless admin/google-services.json is committed or ADMIN_GOOGLE_SERVICES_JSON secret is set."
+          fi
+
       - name: Build User & Admin Release APKs and AABs
         run: ./gradlew :app:assembleRelease :app:bundleRelease :admin:assembleRelease :admin:bundleRelease
 
