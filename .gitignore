@@ -19,3 +19,4 @@ debug.keystore
 my-upload-key.jks
 *.jks
 release/
+*-debug.log

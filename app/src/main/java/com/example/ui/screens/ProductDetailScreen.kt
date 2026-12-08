@@ -1,6 +1,11 @@
 package com.example.ui.screens
 
+import android.content.Context
+import android.content.Intent
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -29,14 +34,23 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.CompareArrows
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Fastfood
+import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -44,15 +58,19 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,6 +83,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -73,14 +92,23 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.example.data.local.PersonalHealthAlertEvaluator
+import com.example.data.model.CountryFlagHelper
 import com.example.data.model.ProductInfo
+import com.example.data.model.ReportReason
+import com.example.ui.components.AuthenticityCheckCard
+import com.example.ui.components.CompareProductsDialog
 import com.example.ui.components.HalalStatusBadge
+import com.example.ui.components.HealthProfileDialog
 import com.example.ui.components.HealthScoreBadge
 import com.example.ui.components.LanguageToggle
 import com.example.ui.components.MotherCompanyCard
 import com.example.ui.components.NutriScoreMeter
+import com.example.ui.components.PersonalAlertsBanner
+import com.example.ui.components.SmartAlternativesCard
 import com.example.ui.theme.EmeraldDark
 import com.example.ui.theme.EmeraldPrimary
+import com.example.ui.theme.HealthGreen
 import com.example.ui.theme.MonoFontFamily
 import com.example.ui.theme.TealBright
 import com.example.ui.viewmodel.AppLanguage
@@ -98,11 +126,50 @@ fun ProductDetailScreen(
     BackHandler { onBack() }
 
     val language by viewModel.currentLanguage.collectAsStateWithLifecycle()
+    val healthProfile by viewModel.healthProfile.collectAsStateWithLifecycle()
+    val authenticityState by viewModel.authenticityState.collectAsStateWithLifecycle()
+    val alternatives by viewModel.alternatives.collectAsStateWithLifecycle()
+    val sponsoredAlternatives by viewModel.sponsoredAlternatives.collectAsStateWithLifecycle()
+    val verifiedBrand by viewModel.verifiedBrand.collectAsStateWithLifecycle()
+    val isLoadingAlternatives by viewModel.isLoadingAlternatives.collectAsStateWithLifecycle()
+    val scanHistory by viewModel.scanHistory.collectAsStateWithLifecycle()
+    val reportResultMessage by viewModel.reportResultMessage.collectAsStateWithLifecycle()
+
     val isBn = language == AppLanguage.BANGLA
     var isAiReasoningExpanded by remember { mutableStateOf(true) }
+    var showHealthProfileDialog by remember { mutableStateOf(false) }
+    var showCompareDialog by remember { mutableStateOf(false) }
+    var showReportDialog by remember { mutableStateOf(false) }
     val clipboardManager = LocalClipboardManager.current
+    val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+
+    LaunchedEffect(reportResultMessage, isBn) {
+        val msg = reportResultMessage ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(if (isBn) msg.first else msg.second)
+        viewModel.clearReportMessage()
+    }
+
+    val personalAlerts = remember(product, healthProfile) {
+        PersonalHealthAlertEvaluator.evaluate(product, healthProfile)
+    }
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.analyzeImageFromUri(context, uri, hintBarcode = product.barcode)
+        }
+    }
+
+    val authPhotoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.inspectPackagingAuthenticity(context, uri, product)
+        }
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -131,6 +198,18 @@ fun ProductDetailScreen(
                     }
                 },
                 actions = {
+                    IconButton(
+                        onClick = { shareProductReport(context, product, isBn) },
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("detail_share_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Share,
+                            contentDescription = if (isBn) "শেয়ার করুন" else "Share Report",
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                     IconButton(
                         onClick = { viewModel.toggleBookmark(product) },
                         modifier = Modifier
@@ -224,6 +303,33 @@ fun ProductDetailScreen(
                                 color = MaterialTheme.colorScheme.primary
                             )
 
+                            if (verifiedBrand != null) {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = HealthGreen.copy(alpha = 0.14f)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Verified,
+                                            contentDescription = null,
+                                            tint = HealthGreen,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text(
+                                            text = if (isBn) "অফিসিয়াল ভেরিফায়েড ব্র্যান্ড" else "Verified Official Brand",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = HealthGreen
+                                        )
+                                    }
+                                }
+                            }
+
                             Spacer(modifier = Modifier.height(12.dp))
 
                             Row(
@@ -299,11 +405,155 @@ fun ProductDetailScreen(
                                     }
                                 }
                             }
+
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.CloudDone,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = if (isBn) {
+                                            "তথ্য সূত্র: ${product.dataSource} • স্ক্যান: ${product.scanCount} বার"
+                                        } else {
+                                            "Source: ${product.dataSource} • Scans: ${product.scanCount}"
+                                        },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                            }
                         }
                     }
                 }
 
-                // 2. Mother Company Lineage Card
+                // 1a. Personal Health & Allergy Alerts Banner
+                if (personalAlerts.isNotEmpty()) {
+                    item {
+                        PersonalAlertsBanner(
+                            alerts = personalAlerts,
+                            language = language,
+                            onEditProfile = { showHealthProfileDialog = true }
+                        )
+                    }
+                }
+
+                // 1b. Unidentified Product -> Quick Photo / Name AI Identification Prompt
+                if (product.isUnidentified) {
+                    item {
+                        var manualName by remember(product.barcode) { mutableStateOf("") }
+                        ElevatedCard(
+                            shape = RoundedCornerShape(22.dp),
+                            colors = CardDefaults.elevatedCardColors(
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(18.dp)) {
+                                Text(
+                                    text = if (isBn) "বারকোডটি অনলাইন ডাটাবেসে পাওয়া যায়নি" else "Barcode Not Found in Public Databases",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = if (isBn) {
+                                        "স্থানীয় পণ্য বা কসমেটিকসের বারকোড পাবলিক ডাটাবেসে না থাকলে নিচে পণ্যের নাম লিখুন অথবা লেবেলের ছবি তুলুন — AI বিশ্লেষণ করে ফায়ারবেসে সেভ করবে।"
+                                    } else {
+                                        "Local or non-food barcodes may not exist in public food databases. Type the product name below or snap a label photo to identify, score, and save it to Firebase."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    OutlinedTextField(
+                                        value = manualName,
+                                        onValueChange = { manualName = it },
+                                        placeholder = {
+                                            Text(
+                                                text = if (isBn) "পণ্যের নাম (যেমন: Meril Lip Balm)" else "Product name (e.g. Meril Lip Balm)",
+                                                fontSize = 12.sp
+                                            )
+                                        },
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    androidx.compose.material3.Button(
+                                        onClick = { viewModel.identifyByName(product.barcode, manualName) },
+                                        enabled = manualName.isNotBlank(),
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.height(52.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.AutoAwesome,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    androidx.compose.material3.Button(
+                                        onClick = { viewModel.setCameraScannerActive(true) },
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.CameraAlt,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(if (isBn) "ছবি তুলুন" else "Camera", fontSize = 12.sp)
+                                    }
+                                    OutlinedButton(
+                                        onClick = {
+                                            photoPickerLauncher.launch(
+                                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                            )
+                                        },
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.PhotoLibrary,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(if (isBn) "গ্যালারি" else "Gallery", fontSize = 12.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 2. Mother Company Lineage Card (with country flag)
                 item {
                     MotherCompanyCard(
                         brand = product.brand,
@@ -311,6 +561,22 @@ fun ProductDetailScreen(
                         originCountry = product.originCountry,
                         corporateDetails = product.corporateDetails,
                         language = language
+                    )
+                }
+
+                // 2b. Authenticity & Counterfeit Verification Card
+                item {
+                    AuthenticityCheckCard(
+                        product = product,
+                        authenticityState = authenticityState,
+                        language = language,
+                        onCameraVerify = { viewModel.openCameraForAuthenticity(product) },
+                        onGalleryVerify = {
+                            authPhotoPickerLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        },
+                        verifiedBrand = verifiedBrand
                     )
                 }
 
@@ -348,7 +614,21 @@ fun ProductDetailScreen(
                     )
                 }
 
-                // 6. Gemini 4 Carbon High Thinking Deep Analysis Card
+                // 5b. Smart Bangladeshi & Healthy Alternatives
+                if (!product.isUnidentified) {
+                    item {
+                        SmartAlternativesCard(
+                            alternatives = alternatives,
+                            isLoading = isLoadingAlternatives,
+                            language = language,
+                            onLoadAlternatives = { viewModel.loadAlternatives(product) },
+                            sponsoredAlternatives = sponsoredAlternatives,
+                            onSponsoredClick = { viewModel.onSponsoredClicked(it.id) }
+                        )
+                    }
+                }
+
+                // 6. Gemini Deep Thinking Deep Analysis Card
                 item {
                     ElevatedCard(
                         shape = RoundedCornerShape(22.dp),
@@ -416,7 +696,7 @@ fun ProductDetailScreen(
                                             )
                                             Spacer(modifier = Modifier.width(4.dp))
                                             Text(
-                                                text = "gemini-4-carbon • Thinking: HIGH",
+                                                text = "gemini-4-hydrogen • Vision & Search",
                                                 fontFamily = MonoFontFamily,
                                                 fontSize = 10.sp,
                                                 color = MaterialTheme.colorScheme.primary
@@ -457,26 +737,72 @@ fun ProductDetailScreen(
                     }
                 }
 
-                // Re-analyze Action
+                // Compare & Re-analyze Actions
                 item {
-                    OutlinedButton(
-                        onClick = { viewModel.lookupProduct(product.barcode, forceRefresh = true) },
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                            .testTag("reanalyze_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = if (isBn) "পুনরায় তথ্য রিফ্রেশ করুন" else "Re-analyze with Gemini AI",
-                            style = MaterialTheme.typography.labelLarge
-                        )
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (scanHistory.any { it.barcode != product.barcode }) {
+                            OutlinedButton(
+                                onClick = { showCompareDialog = true },
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(50.dp)
+                                    .testTag("compare_products_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CompareArrows,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = if (isBn) "অন্য পণ্যের সাথে তুলনা করুন" else "Compare with Another Product",
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                            }
+                        }
+
+                        OutlinedButton(
+                            onClick = { viewModel.lookupProduct(product.barcode, forceRefresh = true) },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp)
+                                .testTag("reanalyze_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (isBn) "পুনরায় তথ্য রিফ্রেশ করুন" else "Re-analyze with Gemini AI",
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                        }
+
+                        OutlinedButton(
+                            onClick = { showReportDialog = true },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp)
+                                .testTag("report_product_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Flag,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (isBn) "ভুল তথ্য বা নকল রিপোর্ট করুন" else "Report Wrong Info or Counterfeit",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
                     }
                 }
 
@@ -486,4 +812,125 @@ fun ProductDetailScreen(
             }
         }
     }
+
+    if (showHealthProfileDialog) {
+        HealthProfileDialog(
+            currentProfile = healthProfile,
+            language = language,
+            onSave = { viewModel.updateHealthProfile(it) },
+            onDismiss = { showHealthProfileDialog = false }
+        )
+    }
+
+    if (showCompareDialog) {
+        CompareProductsDialog(
+            primaryProduct = product,
+            availableProducts = scanHistory,
+            language = language,
+            onDismiss = { showCompareDialog = false }
+        )
+    }
+
+    if (showReportDialog) {
+        var selectedReason by remember { mutableStateOf(ReportReason.WRONG_INFO) }
+        var detailsInput by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showReportDialog = false },
+            title = {
+                Text(
+                    text = if (isBn) "সমস্যা বা নকল রিপোর্ট করুন" else "Report Product Issue",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ReportReason.entries.forEach { reason ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { selectedReason = reason }
+                                .padding(vertical = 4.dp)
+                        ) {
+                            RadioButton(
+                                selected = selectedReason == reason,
+                                onClick = { selectedReason = reason }
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (isBn) reason.labelBn else reason.labelEn,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = detailsInput,
+                        onValueChange = { detailsInput = it },
+                        label = {
+                            Text(if (isBn) "বিস্তারিত লিখুন (ঐচ্ছিক)" else "Details (optional)")
+                        },
+                        maxLines = 3,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.submitProductReport(product, selectedReason, detailsInput)
+                        showReportDialog = false
+                    },
+                    modifier = Modifier.testTag("submit_report_button")
+                ) {
+                    Text(if (isBn) "রিপোর্ট পাঠান" else "Submit Report")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showReportDialog = false }) {
+                    Text(if (isBn) "বাতিল" else "Cancel")
+                }
+            }
+        )
+    }
+}
+
+private fun shareProductReport(context: Context, product: ProductInfo, isBn: Boolean) {
+    val flag = CountryFlagHelper.flagForCountry(product.originCountry)
+    val report = if (isBn) {
+        """
+        🌿 শুদ্ধ (Shuddho) — পণ্য যাচাই রিপোর্ট
+        
+        📦 পণ্য: ${product.name}
+        🏷️ ব্র্যান্ড: ${product.brand}
+        🏢 মাদার কোম্পানি: ${product.motherCompany} ($flag ${product.originCountry ?: "Unknown"})
+        📊 হেলথ স্কোর: ${product.healthScore}/100 (${product.healthGrade.banglaLabel})
+        🕌 হালাল স্ট্যাটাস: ${product.halalStatus.banglaLabel}
+        🔢 বারকোড: ${product.barcode}
+        
+        📝 সারসংক্ষেপ: ${product.healthSummary}
+        """.trimIndent()
+    } else {
+        """
+        🌿 Shuddho — Product Intelligence Report
+        
+        📦 Product: ${product.name}
+        🏷️ Brand: ${product.brand}
+        🏢 Parent Co.: ${product.motherCompany} ($flag ${product.originCountry ?: "Unknown"})
+        📊 Health Score: ${product.healthScore}/100 (${product.healthGrade.label})
+        🕌 Halal Status: ${product.halalStatus.label}
+        🔢 Barcode: ${product.barcode}
+        
+        📝 Summary: ${product.healthSummary}
+        """.trimIndent()
+    }
+
+    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_SUBJECT, product.name)
+        putExtra(Intent.EXTRA_TEXT, report)
+    }
+    context.startActivity(Intent.createChooser(sendIntent, if (isBn) "রিপোর্ট শেয়ার করুন" else "Share Product Report"))
 }

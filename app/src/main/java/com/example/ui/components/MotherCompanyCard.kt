@@ -32,6 +32,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.model.CountryFlagHelper
 import com.example.ui.viewmodel.AppLanguage
 
 @Composable
@@ -106,6 +107,7 @@ fun MotherCompanyCard(
                 }
 
                 if (!originCountry.isNullOrBlank()) {
+                    val flag = CountryFlagHelper.flagForCountry(originCountry)
                     Surface(
                         shape = RoundedCornerShape(20.dp),
                         color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
@@ -116,17 +118,16 @@ fun MotherCompanyCard(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Public,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.secondary,
-                                modifier = Modifier.size(14.dp)
+                            Text(
+                                text = flag,
+                                fontSize = 14.sp
                             )
-                            Spacer(modifier = Modifier.width(4.dp))
+                            Spacer(modifier = Modifier.width(5.dp))
                             Text(
                                 text = originCountry,
                                 style = MaterialTheme.typography.labelMedium,
-                                fontSize = 11.sp,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer
                             )
                         }

@@ -21,11 +21,11 @@ data class ProductInfo(
     val corporateDetails: String = "",
 
     // Health & Nutritional Quality
-    val healthGrade: HealthGrade = HealthGrade.UNKNOWN, // A, B, C, D, E
-    val healthScore: Int = 50, // 0 to 100
+    val healthGrade: HealthGrade = HealthGrade.UNKNOWN,
+    val healthScore: Int = 50,
     val healthSummary: String = "",
-    val nutriScore: String? = null, // a, b, c, d, e
-    val novaGroup: Int? = null, // 1 = unprocessed, 4 = ultra-processed
+    val nutriScore: String? = null,
+    val novaGroup: Int? = null,
     val energyKcal: Double? = null,
     val sugarGrams: Double? = null,
     val fatGrams: Double? = null,
@@ -40,13 +40,19 @@ data class ProductInfo(
     val additives: List<String> = emptyList(),
     val allergens: List<String> = emptyList(),
 
-    // AI Deep Thinking Analysis
+    // AI Deep Thinking Analysis & Provenance
     val aiThinkingAnalysis: String = "",
     val isAiAnalyzed: Boolean = false,
+    val dataSource: String = "Local Cache",
+    val scanCount: Int = 1,
+    val contributedBy: String? = null,
 
     val isBookmarked: Boolean = false,
     val scannedAt: Long = System.currentTimeMillis()
-)
+) {
+    val isUnidentified: Boolean
+        get() = name.startsWith("Product #")
+}
 
 enum class HealthGrade(val label: String, val banglaLabel: String) {
     EXCELLENT("Excellent", "খুবই ভালো ও পুষ্টিকর"),
@@ -99,4 +105,39 @@ data class Nutriments(
     @Json(name = "saturated-fat_100g") val saturatedFat100g: Double? = null,
     @Json(name = "sodium_100g") val sodium100g: Double? = null,
     @Json(name = "proteins_100g") val proteins100g: Double? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class UpcItemDbResponse(
+    @Json(name = "code") val code: String? = null,
+    @Json(name = "total") val total: Int? = null,
+    @Json(name = "items") val items: List<UpcItemDbItem>? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class UpcItemDbItem(
+    @Json(name = "ean") val ean: String? = null,
+    @Json(name = "title") val title: String? = null,
+    @Json(name = "description") val description: String? = null,
+    @Json(name = "brand") val brand: String? = null,
+    @Json(name = "category") val category: String? = null,
+    @Json(name = "size") val size: String? = null,
+    @Json(name = "weight") val weight: String? = null,
+    @Json(name = "images") val images: List<String>? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class WikipediaSearchResponse(
+    @Json(name = "query") val query: WikipediaSearchQuery? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class WikipediaSearchQuery(
+    @Json(name = "search") val search: List<WikipediaSearchItem>? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class WikipediaSearchItem(
+    @Json(name = "title") val title: String? = null,
+    @Json(name = "snippet") val snippet: String? = null
 )

@@ -1,12 +1,20 @@
 package com.example.ui.scanner
 
 import android.Manifest
+import android.annotation.SuppressLint
+import android.graphics.Bitmap
 import android.util.Log
+import android.util.Size as AndroidSize
+import android.view.MotionEvent
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
+import androidx.camera.core.CameraControl
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.core.LinearEasing
@@ -22,7 +30,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -34,12 +41,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FlashOff
 import androidx.compose.material.icons.rounded.FlashOn
 import androidx.compose.material.icons.rounded.QrCodeScanner
+import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
@@ -49,6 +59,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,7 +74,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -71,14 +82,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.ui.theme.EmeraldDark
 import com.example.ui.theme.TealBright
 import com.example.ui.viewmodel.AppLanguage
 import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.isGranted
 import com.google.accompanist.permissions.rememberPermissionState
+import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
+import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 private const val TAG = "CameraScannerView"
 
@@ -86,7 +102,9 @@ private const val TAG = "CameraScannerView"
 @Composable
 fun CameraScannerView(
     language: AppLanguage,
+    isAuthenticityMode: Boolean = false,
     onBarcodeDetected: (String) -> Unit,
+    onPhotoCaptured: (Bitmap) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -98,7 +116,9 @@ fun CameraScannerView(
     if (cameraPermissionState.status.isGranted) {
         CameraScannerContent(
             language = language,
+            isAuthenticityMode = isAuthenticityMode,
             onBarcodeDetected = onBarcodeDetected,
+            onPhotoCaptured = onPhotoCaptured,
             onClose = onClose,
             modifier = modifier
         )
@@ -112,19 +132,44 @@ fun CameraScannerView(
     }
 }
 
+@SuppressLint("ClickableViewAccessibility")
 @Composable
 private fun CameraScannerContent(
     language: AppLanguage,
+    isAuthenticityMode: Boolean,
     onBarcodeDetected: (String) -> Unit,
+    onPhotoCaptured: (Bitmap) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
+    val context = LocalContext.current
     val isBn = language == AppLanguage.BANGLA
 
     var isTorchOn by remember { mutableStateOf(false) }
-    var cameraControl by remember { mutableStateOf<androidx.camera.core.CameraControl?>(null) }
+    var isZoomedIn by remember { mutableStateOf(false) }
+    var cameraControl by remember { mutableStateOf<CameraControl?>(null) }
+    var previewViewRef by remember { mutableStateOf<PreviewView?>(null) }
     var hasDetected by remember { mutableStateOf(false) }
+
+    val scanner = remember {
+        val options = BarcodeScannerOptions.Builder()
+            .setBarcodeFormats(Barcode.FORMAT_ALL_FORMATS)
+            .build()
+        BarcodeScanning.getClient(options)
+    }
+    val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            try {
+                ProcessCameraProvider.getInstance(context).get().unbindAll()
+            } catch (_: Exception) {
+            }
+            scanner.close()
+            analysisExecutor.shutdown()
+        }
+    }
 
     val infiniteTransition = rememberInfiniteTransition(label = "laser")
     val laserY by infiniteTransition.animateFloat(
@@ -145,12 +190,12 @@ private fun CameraScannerContent(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT
                     )
+                    implementationMode = PreviewView.ImplementationMode.COMPATIBLE
                 }
+                previewViewRef = previewView
 
                 val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
                 val executor = ContextCompat.getMainExecutor(ctx)
-                val scanner = BarcodeScanning.getClient()
-                val analysisExecutor = Executors.newSingleThreadExecutor()
 
                 cameraProviderFuture.addListener({
                     val cameraProvider = cameraProviderFuture.get()
@@ -158,17 +203,27 @@ private fun CameraScannerContent(
                         it.setSurfaceProvider(previewView.surfaceProvider)
                     }
 
+                    val resolutionSelector = ResolutionSelector.Builder()
+                        .setResolutionStrategy(
+                            ResolutionStrategy(
+                                AndroidSize(1280, 720),
+                                ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER
+                            )
+                        )
+                        .build()
+
                     val imageAnalysis = ImageAnalysis.Builder()
+                        .setResolutionSelector(resolutionSelector)
                         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                         .build()
 
                     imageAnalysis.setAnalyzer(analysisExecutor) { imageProxy ->
                         val mediaImage = imageProxy.image
-                        if (mediaImage != null && !hasDetected) {
+                        if (mediaImage != null && !hasDetected && !isAuthenticityMode) {
                             val image = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
                             scanner.process(image)
                                 .addOnSuccessListener { barcodes ->
-                                    val barcode = barcodes.firstOrNull()?.rawValue
+                                    val barcode = barcodes.firstOrNull { !it.rawValue.isNullOrBlank() }?.rawValue
                                     if (!barcode.isNullOrBlank() && !hasDetected) {
                                         hasDetected = true
                                         onBarcodeDetected(barcode)
@@ -191,6 +246,18 @@ private fun CameraScannerContent(
                             imageAnalysis
                         )
                         cameraControl = camera.cameraControl
+
+                        // Tap-to-focus for tiny curved barcodes (like lip balm tubes)
+                        previewView.setOnTouchListener { _, event ->
+                            if (event.action == MotionEvent.ACTION_UP) {
+                                val point = previewView.meteringPointFactory.createPoint(event.x, event.y)
+                                val action = FocusMeteringAction.Builder(point, FocusMeteringAction.FLAG_AF)
+                                    .setAutoCancelDuration(3, TimeUnit.SECONDS)
+                                    .build()
+                                camera.cameraControl.startFocusAndMetering(action)
+                            }
+                            true
+                        }
                     } catch (e: Exception) {
                         Log.e(TAG, "Use case binding failed", e)
                     }
@@ -213,29 +280,22 @@ private fun CameraScannerContent(
                 val w = size.width
                 val h = size.height
 
-                // Subtle frame
                 drawRoundRect(
                     color = Color.White.copy(alpha = 0.2f),
                     cornerRadius = CornerRadius(20.dp.toPx(), 20.dp.toPx()),
                     style = Stroke(width = 1.5.dp.toPx())
                 )
 
-                // Four Emerald Corner Brackets
                 val bracketColor = TealBright
-                // Top-left
                 drawLine(bracketColor, Offset(0f, cornerLen), Offset(0f, 0f), stroke, cap = StrokeCap.Round)
                 drawLine(bracketColor, Offset(0f, 0f), Offset(cornerLen, 0f), stroke, cap = StrokeCap.Round)
-                // Top-right
                 drawLine(bracketColor, Offset(w - cornerLen, 0f), Offset(w, 0f), stroke, cap = StrokeCap.Round)
                 drawLine(bracketColor, Offset(w, 0f), Offset(w, cornerLen), stroke, cap = StrokeCap.Round)
-                // Bottom-left
                 drawLine(bracketColor, Offset(0f, h - cornerLen), Offset(0f, h), stroke, cap = StrokeCap.Round)
                 drawLine(bracketColor, Offset(0f, h), Offset(cornerLen, h), stroke, cap = StrokeCap.Round)
-                // Bottom-right
                 drawLine(bracketColor, Offset(w - cornerLen, h), Offset(w, h), stroke, cap = StrokeCap.Round)
                 drawLine(bracketColor, Offset(w, h), Offset(w, h - cornerLen), stroke, cap = StrokeCap.Round)
 
-                // Laser Sweep Beam
                 val yPos = h * laserY
                 drawRect(
                     brush = Brush.verticalGradient(
@@ -297,49 +357,123 @@ private fun CameraScannerContent(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = if (isBn) "শুদ্ধ স্ক্যানার" else "Shuddho Scanner",
+                        text = when {
+                            isAuthenticityMode && isBn -> "নকল-আসল যাচাই"
+                            isAuthenticityMode -> "Authenticity Cam"
+                            isBn -> "শুদ্ধ স্ক্যানার"
+                            else -> "Shuddho Scanner"
+                        },
                         color = Color.White,
                         style = MaterialTheme.typography.labelMedium
                     )
                 }
             }
 
-            FilledIconButton(
-                onClick = {
-                    isTorchOn = !isTorchOn
-                    cameraControl?.enableTorch(isTorchOn)
-                },
-                colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = if (isTorchOn) TealBright else Color.Black.copy(alpha = 0.55f),
-                    contentColor = if (isTorchOn) Color.Black else Color.White
-                ),
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("toggle_torch")
-            ) {
-                Icon(
-                    imageVector = if (isTorchOn) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff,
-                    contentDescription = if (isBn) "ফ্ল্যাশলাইট" else "Torch"
-                )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilledIconButton(
+                    onClick = {
+                        isZoomedIn = !isZoomedIn
+                        cameraControl?.setZoomRatio(if (isZoomedIn) 2.0f else 1.0f)
+                    },
+                    colors = IconButtonDefaults.filledIconButtonColors(
+                        containerColor = if (isZoomedIn) TealBright else Color.Black.copy(alpha = 0.55f),
+                        contentColor = if (isZoomedIn) Color.Black else Color.White
+                    ),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("toggle_zoom")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ZoomIn,
+                        contentDescription = if (isBn) "জুম ২x" else "2x Zoom"
+                    )
+                }
+
+                FilledIconButton(
+                    onClick = {
+                        isTorchOn = !isTorchOn
+                        cameraControl?.enableTorch(isTorchOn)
+                    },
+                    colors = IconButtonDefaults.filledIconButtonColors(
+                        containerColor = if (isTorchOn) TealBright else Color.Black.copy(alpha = 0.55f),
+                        contentColor = if (isTorchOn) Color.Black else Color.White
+                    ),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("toggle_torch")
+                ) {
+                    Icon(
+                        imageVector = if (isTorchOn) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff,
+                        contentDescription = if (isBn) "ফ্ল্যাশলাইট" else "Torch"
+                    )
+                }
             }
         }
 
-        // Bottom Safe-Area Instruction Pill
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = Color.Black.copy(alpha = 0.72f),
+        // Bottom Controls: Instruction + Snap Photo with AI Vision button
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
+                .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 24.dp, vertical = 28.dp)
+                .padding(horizontal = 20.dp, vertical = 20.dp)
         ) {
-            Text(
-                text = if (isBn) "বারকোড বা কিউআর কোডটি ফ্রেমের ভেতর সোজা ধরুন" else "Align barcode or QR code inside the frame",
-                color = Color.White,
-                style = MaterialTheme.typography.bodyMedium,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)
-            )
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = Color.Black.copy(alpha = 0.72f)
+            ) {
+                Text(
+                    text = when {
+                        isAuthenticityMode && isBn -> "প্যাকেটের সিল, মেয়াদ ও বানান ফ্রেমে ধরে নিচে ক্লিক করুন"
+                        isAuthenticityMode -> "Frame seal, logo spelling & expiry date, then capture below"
+                        isBn -> "বারকোড ফ্রেমে ধরুন (ট্যাপ করে ফোকাস করুন) অথবা নিচে ছবি তুলুন"
+                        else -> "Align barcode in frame (tap to focus) or capture label photo"
+                    },
+                    color = Color.White,
+                    style = MaterialTheme.typography.bodySmall,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Button(
+                onClick = {
+                    val frame = previewViewRef?.bitmap
+                    if (frame != null && !hasDetected) {
+                        hasDetected = true
+                        onPhotoCaptured(frame)
+                    }
+                },
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = TealBright,
+                    contentColor = EmeraldDark
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .testTag("capture_photo_ai_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.AutoAwesome,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = when {
+                        isAuthenticityMode && isBn -> "ছবি তুলে আসল-নকল যাচাই করুন"
+                        isAuthenticityMode -> "Capture Packaging to Verify Authenticity"
+                        isBn -> "বারকোড কাজ না করলে ছবি তুলে AI দিয়ে চিনুন"
+                        else -> "Capture Photo to Identify with AI"
+                    },
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold
+                )
+            }
         }
     }
 }
@@ -382,7 +516,7 @@ private fun CameraPermissionRequest(
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = if (isBn) "পণ্যের বারকোড বা কিউআর কোড স্ক্যান করতে ক্যামেরা ব্যবহারের অনুমতি দিন।" else "Grant camera access to scan product barcodes and QR codes instantly.",
+                text = if (isBn) "পণ্যের বারকোড স্ক্যান করতে বা ছবি তুলে AI দিয়ে যাচাই করতে ক্যামেরা অনুমতি দিন।" else "Grant camera access to scan barcodes or capture product photos for AI recognition.",
                 style = MaterialTheme.typography.bodyMedium,
                 textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onSurfaceVariant

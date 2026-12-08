@@ -7,17 +7,38 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.data.ai.AiProductAnalyzer
 import com.example.data.ai.configureAppCheck
+import com.example.data.local.AppDatabase
+import com.example.data.local.DailyAiQuotaStore
+import com.example.data.local.UserHealthProfileStore
+import com.example.data.remote.FirestoreProductDataSource
+import com.example.data.remote.NetworkModule
+import com.example.data.repository.ProductRepository
+import com.example.ui.auth.AuthScreen
 import com.example.ui.scanner.CameraScannerView
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.ProductDetailScreen
 import com.example.ui.theme.ShuddhoTheme
+import com.example.ui.viewmodel.AppLanguage
 import com.example.ui.viewmodel.ProductUiState
 import com.example.ui.viewmodel.ProductViewModel
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestore
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -31,7 +52,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             ShuddhoTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    ShuddhoApp()
+                    ShuddhoRoot()
                 }
             }
         }
@@ -39,17 +60,94 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun ShuddhoApp(viewModel: ProductViewModel = viewModel()) {
+fun ShuddhoRoot() {
+    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    var authLanguage by remember { mutableStateOf(AppLanguage.BANGLA) }
+
+    DisposableEffect(Unit) {
+        val listener = FirebaseAuth.AuthStateListener { auth ->
+            currentUser = auth.currentUser
+        }
+        Firebase.auth.addAuthStateListener(listener)
+        onDispose {
+            Firebase.auth.removeAuthStateListener(listener)
+        }
+    }
+
+    val user = currentUser
+    if (user == null) {
+        AuthScreen(
+            language = authLanguage,
+            onToggleLanguage = {
+                authLanguage = if (authLanguage == AppLanguage.BANGLA) AppLanguage.ENGLISH else AppLanguage.BANGLA
+            },
+            onAuthSuccess = {
+                currentUser = Firebase.auth.currentUser
+            }
+        )
+    } else {
+        key(user.uid) {
+            AuthenticatedShuddhoApp(
+                currentUserId = user.uid,
+                userEmail = user.email,
+                userDisplayName = user.displayName
+            )
+        }
+    }
+}
+
+@Composable
+private fun AuthenticatedShuddhoApp(
+    currentUserId: String,
+    userEmail: String?,
+    userDisplayName: String?
+) {
+    val context = LocalContext.current.applicationContext
+    val viewModel: ProductViewModel = viewModel(
+        key = currentUserId,
+        factory = viewModelFactory {
+            initializer {
+                val database = AppDatabase.getInstance(context)
+                val firestoreDb = FirebaseFirestore.getInstance(
+                    context.getString(R.string.firestore_database_id)
+                )
+                val firestoreDataSource = FirestoreProductDataSource(firestoreDb)
+                val repository = ProductRepository(
+                    productDao = database.productDao(),
+                    openFoodFactsApi = NetworkModule.openFoodFactsApi,
+                    upcItemDbApi = NetworkModule.upcItemDbApi,
+                    wikipediaApi = NetworkModule.wikipediaSearchApi,
+                    firestoreDataSource = firestoreDataSource,
+                    aiAnalyzer = AiProductAnalyzer(),
+                    currentUserId = currentUserId
+                )
+                val healthProfileStore = UserHealthProfileStore(context)
+                val quotaStore = DailyAiQuotaStore(context)
+                ProductViewModel(
+                    repository = repository,
+                    healthProfileStore = healthProfileStore,
+                    quotaStore = quotaStore,
+                    currentUserId = currentUserId
+                )
+            }
+        }
+    )
+
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val isCameraScannerActive by viewModel.isCameraScannerActive.collectAsStateWithLifecycle()
+    val authenticityCaptureTarget by viewModel.authenticityCaptureTarget.collectAsStateWithLifecycle()
     val currentLanguage by viewModel.currentLanguage.collectAsStateWithLifecycle()
 
     when {
         isCameraScannerActive -> {
             CameraScannerView(
                 language = currentLanguage,
+                isAuthenticityMode = authenticityCaptureTarget != null,
                 onBarcodeDetected = { barcode ->
                     viewModel.lookupProduct(barcode)
+                },
+                onPhotoCaptured = { bitmap ->
+                    viewModel.handleCameraPhotoCaptured(bitmap)
                 },
                 onClose = {
                     viewModel.setCameraScannerActive(false)
@@ -69,6 +167,8 @@ fun ShuddhoApp(viewModel: ProductViewModel = viewModel()) {
         else -> {
             HomeScreen(
                 viewModel = viewModel,
+                userDisplayName = userDisplayName,
+                userEmail = userEmail,
                 onNavigateToDetail = { product ->
                     viewModel.selectProduct(product)
                 }

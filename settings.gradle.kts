@@ -24,4 +24,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "Shuddho"
 
-include(":app")
+include(":app", ":admin")

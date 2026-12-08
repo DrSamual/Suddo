@@ -1,0 +1,423 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isBootstrapAdmin() {
+      return isSignedIn() &&
+             request.auth.token.get('email_verified', false) == true &&
+             request.auth.token.get('email', '') == 'abdullahgalib0@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrapAdmin() ||
+             (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidHealthGrade(grade) {
+      return grade in ['EXCELLENT', 'GOOD', 'MODERATE', 'POOR', 'CRITICAL', 'UNKNOWN'];
+    }
+
+    function isValidHalalStatus(status) {
+      return status in ['HALAL', 'HARAM', 'MASHBOOH', 'UNKNOWN'];
+    }
+
+    function isValidProduct(data) {
+      return data.barcode is string && data.barcode.size() >= 1 && data.barcode.size() <= 128 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 300 &&
+             data.brand is string && data.brand.size() <= 200 &&
+             data.motherCompany is string && data.motherCompany.size() >= 1 && data.motherCompany.size() <= 200 &&
+             data.corporateDetails is string && data.corporateDetails.size() <= 2000 &&
+             isValidHealthGrade(data.healthGrade) &&
+             data.healthScore is int && data.healthScore >= 0 && data.healthScore <= 100 &&
+             data.healthSummary is string && data.healthSummary.size() <= 1000 &&
+             isValidHalalStatus(data.halalStatus) &&
+             data.halalDetails is string && data.halalDetails.size() <= 1500 &&
+             data.ingredientsText is string && data.ingredientsText.size() <= 4000 &&
+             data.additives is list && data.additives.size() <= 30 && (data.additives.size() == 0 || data.additives[0] is string) &&
+             data.allergens is list && data.allergens.size() <= 20 && (data.allergens.size() == 0 || data.allergens[0] is string) &&
+             data.aiThinkingAnalysis is string && data.aiThinkingAnalysis.size() <= 8000 &&
+             data.dataSource is string && data.dataSource.size() <= 200 &&
+             data.aiAnalyzed is bool &&
+             data.contributedBy is string && data.contributedBy.size() >= 1 && data.contributedBy.size() <= 128 &&
+             data.scanCount is int && data.scanCount >= 1 &&
+             (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 1000)) &&
+             (!('quantity' in data) || (data.quantity is string && data.quantity.size() <= 100)) &&
+             (!('categories' in data) || (data.categories is string && data.categories.size() <= 500)) &&
+             (!('originCountry' in data) || (data.originCountry is string && data.originCountry.size() <= 150)) &&
+             (!('motherCompanyCountry' in data) || (data.motherCompanyCountry is string && data.motherCompanyCountry.size() <= 150)) &&
+             (!('nutriScore' in data) || (data.nutriScore is string && data.nutriScore.size() <= 10)) &&
+             (!('novaGroup' in data) || (data.novaGroup is int && data.novaGroup >= 1 && data.novaGroup <= 4)) &&
+             (!('energyKcal' in data) || (data.energyKcal is number && data.energyKcal >= 0)) &&
+             (!('sugarGrams' in data) || (data.sugarGrams is number && data.sugarGrams >= 0)) &&
+             (!('fatGrams' in data) || (data.fatGrams is number && data.fatGrams >= 0)) &&
+             (!('saturatedFatGrams' in data) || (data.saturatedFatGrams is number && data.saturatedFatGrams >= 0)) &&
+             (!('sodiumMg' in data) || (data.sodiumMg is number && data.sodiumMg >= 0)) &&
+             (!('proteinGrams' in data) || (data.proteinGrams is number && data.proteinGrams >= 0));
+    }
+
+    function isValidUserScan(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.barcode is string && data.barcode.size() >= 1 && data.barcode.size() <= 128 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 300 &&
+             data.brand is string && data.brand.size() <= 200 &&
+             data.motherCompany is string && data.motherCompany.size() >= 1 && data.motherCompany.size() <= 200 &&
+             isValidHealthGrade(data.healthGrade) &&
+             data.healthScore is int && data.healthScore >= 0 && data.healthScore <= 100 &&
+             isValidHalalStatus(data.halalStatus) &&
+             data.bookmarked is bool &&
+             (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 1000));
+    }
+
+    function isValidCachedAlternatives(data) {
+      return data.barcode is string && data.barcode.size() >= 1 && data.barcode.size() <= 128 &&
+             data.alternatives is list && data.alternatives.size() >= 1 && data.alternatives.size() <= 5 &&
+             data.contributedBy is string && data.contributedBy.size() >= 1 && data.contributedBy.size() <= 128;
+    }
+
+    function isValidSponsoredAlternative(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 200 &&
+             data.brandAndCountry is string && data.brandAndCountry.size() >= 1 && data.brandAndCountry.size() <= 200 &&
+             data.categoryKeywords is string && data.categoryKeywords.size() >= 1 && data.categoryKeywords.size() <= 400 &&
+             data.reasonBn is string && data.reasonBn.size() >= 1 && data.reasonBn.size() <= 500 &&
+             data.reasonEn is string && data.reasonEn.size() >= 1 && data.reasonEn.size() <= 500 &&
+             (!('actionUrl' in data) || (data.actionUrl is string && data.actionUrl.size() <= 500)) &&
+             data.bangladeshi is bool &&
+             data.active is bool &&
+             data.priority is int && data.priority >= 1 && data.priority <= 100 &&
+             data.impressions is int && data.impressions >= 0 &&
+             data.clicks is int && data.clicks >= 0 &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128;
+    }
+
+    function isValidVerifiedBrand(data) {
+      return data.brandName is string && data.brandName.size() >= 1 && data.brandName.size() <= 200 &&
+             data.motherCompany is string && data.motherCompany.size() >= 1 && data.motherCompany.size() <= 200 &&
+             data.country is string && data.country.size() >= 1 && data.country.size() <= 150 &&
+             data.verificationTipBn is string && data.verificationTipBn.size() >= 1 && data.verificationTipBn.size() <= 500 &&
+             data.verificationTipEn is string && data.verificationTipEn.size() >= 1 && data.verificationTipEn.size() <= 500 &&
+             (!('officialUrl' in data) || (data.officialUrl is string && data.officialUrl.size() <= 500)) &&
+             data.active is bool &&
+             data.verifiedBy is string && data.verifiedBy.size() >= 1 && data.verifiedBy.size() <= 128;
+    }
+
+    function isValidProductReport(data) {
+      return data.barcode is string && data.barcode.size() >= 1 && data.barcode.size() <= 128 &&
+             data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 300 &&
+             data.reason in ['WRONG_INFO', 'COUNTERFEIT_SUSPECT', 'HALAL_DISPUTE', 'OTHER'] &&
+             data.details is string && data.details.size() <= 1000 &&
+             data.reporterUid is string && data.reporterUid.size() >= 1 && data.reporterUid.size() <= 128 &&
+             (!('reporterEmail' in data) || (data.reporterEmail is string && data.reporterEmail.size() <= 200)) &&
+             data.status in ['OPEN', 'RESOLVED', 'DISMISSED'] &&
+             (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 500));
+    }
+
+    function isValidAppConfig(data) {
+      return data.dailyFreeAiLimit is int && data.dailyFreeAiLimit >= 1 && data.dailyFreeAiLimit <= 100 &&
+             data.sponsoredAdsEnabled is bool &&
+             data.announcementBn is string && data.announcementBn.size() <= 500 &&
+             data.announcementEn is string && data.announcementEn.size() <= 500 &&
+             data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128;
+    }
+
+    function isValidAdminUser(data, uid) {
+      return data.uid is string && data.uid == uid &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 200 &&
+             data.addedBy is string && data.addedBy.size() >= 1 && data.addedBy.size() <= 128;
+    }
+
+    // 1. Shared global product intelligence catalog
+    match /products/{barcode} {
+      allow get: if isSignedIn() && isValidId(barcode);
+      allow list: if isSignedIn() && (resource.data.contributedBy == request.auth.uid || isBootstrapAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(barcode) &&
+                       incoming().contributedBy == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'barcode', 'name', 'brand', 'motherCompany', 'corporateDetails',
+                         'healthGrade', 'healthScore', 'healthSummary', 'halalStatus',
+                         'halalDetails', 'ingredientsText', 'additives', 'allergens',
+                         'aiThinkingAnalysis', 'dataSource', 'aiAnalyzed', 'contributedBy',
+                         'scanCount', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'barcode', 'name', 'brand', 'imageUrl', 'quantity', 'categories',
+                         'originCountry', 'motherCompany', 'motherCompanyCountry', 'corporateDetails',
+                         'healthGrade', 'healthScore', 'healthSummary', 'nutriScore', 'novaGroup',
+                         'energyKcal', 'sugarGrams', 'fatGrams', 'saturatedFatGrams', 'sodiumMg',
+                         'proteinGrams', 'halalStatus', 'halalDetails', 'ingredientsText',
+                         'additives', 'allergens', 'aiThinkingAnalysis', 'dataSource', 'aiAnalyzed',
+                         'contributedBy', 'scanCount', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidProduct(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(barcode) &&
+                       incoming().contributedBy == existing().contributedBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidProduct(incoming()) &&
+                       (
+                         isAdmin() ||
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'name', 'brand', 'imageUrl', 'quantity', 'categories', 'originCountry',
+                           'motherCompany', 'motherCompanyCountry', 'corporateDetails',
+                           'healthGrade', 'healthScore', 'healthSummary', 'nutriScore', 'novaGroup',
+                           'energyKcal', 'sugarGrams', 'fatGrams', 'saturatedFatGrams', 'sodiumMg',
+                           'proteinGrams', 'halalStatus', 'halalDetails', 'ingredientsText',
+                           'additives', 'allergens', 'aiThinkingAnalysis', 'dataSource', 'aiAnalyzed',
+                           'scanCount', 'updatedAt'
+                         ])
+                       );
+
+      allow delete: if isSignedIn() && isValidId(barcode) && (existing().contributedBy == request.auth.uid || isAdmin());
+    }
+
+    // 2. Per-user scan history and saved bookmarks
+    match /users/{userId}/scans/{barcode} {
+      allow get: if isSignedIn() && request.auth.uid == userId && isValidId(barcode);
+      allow list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       request.auth.uid == userId &&
+                       isValidId(barcode) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'userId', 'barcode', 'name', 'brand', 'motherCompany',
+                         'healthGrade', 'healthScore', 'halalStatus', 'bookmarked',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'barcode', 'name', 'brand', 'motherCompany',
+                         'healthGrade', 'healthScore', 'halalStatus', 'imageUrl',
+                         'bookmarked', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidUserScan(incoming(), userId);
+
+      allow update: if isSignedIn() &&
+                       request.auth.uid == userId &&
+                       isValidId(barcode) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidUserScan(incoming(), userId) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'name', 'brand', 'motherCompany', 'healthGrade', 'healthScore',
+                         'halalStatus', 'imageUrl', 'bookmarked', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && request.auth.uid == userId && isValidId(barcode);
+    }
+
+    // 3. Cached AI alternatives per barcode (cost-saving cache)
+    match /product_alternatives/{barcode} {
+      allow get: if isSignedIn() && isValidId(barcode);
+      allow list: if isBootstrapAdmin();
+
+      allow create: if isSignedIn() &&
+                       isValidId(barcode) &&
+                       incoming().contributedBy == request.auth.uid &&
+                       incoming().keys().hasAll(['barcode', 'alternatives', 'contributedBy', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['barcode', 'alternatives', 'contributedBy', 'createdAt', 'updatedAt']) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidCachedAlternatives(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(barcode) &&
+                       incoming().contributedBy == existing().contributedBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidCachedAlternatives(incoming()) &&
+                       (isAdmin() || incoming().diff(existing()).affectedKeys().hasOnly(['alternatives', 'updatedAt']));
+
+      allow delete: if isAdmin() && isValidId(barcode);
+    }
+
+    // 4. Sponsored product alternatives (company promotions)
+    match /sponsored_alternatives/{campaignId} {
+      allow get: if isSignedIn() && isValidId(campaignId) && (resource.data.active == true || isAdmin());
+      allow list: if isSignedIn() && (resource.data.active == true || isBootstrapAdmin());
+
+      allow create: if isAdmin() &&
+                       isValidId(campaignId) &&
+                       incoming().createdBy == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'name', 'brandAndCountry', 'categoryKeywords', 'reasonBn', 'reasonEn',
+                         'bangladeshi', 'active', 'priority', 'impressions', 'clicks',
+                         'createdBy', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'name', 'brandAndCountry', 'categoryKeywords', 'reasonBn', 'reasonEn',
+                         'actionUrl', 'bangladeshi', 'active', 'priority', 'impressions', 'clicks',
+                         'createdBy', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidSponsoredAlternative(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(campaignId) &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidSponsoredAlternative(incoming()) &&
+                       (
+                         (
+                           isAdmin() &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'name', 'brandAndCountry', 'categoryKeywords', 'reasonBn', 'reasonEn',
+                             'actionUrl', 'bangladeshi', 'active', 'priority', 'impressions', 'clicks', 'updatedAt'
+                           ])
+                         ) ||
+                         (
+                           existing().active == true &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['impressions', 'clicks', 'updatedAt']) &&
+                           incoming().impressions >= existing().impressions &&
+                           incoming().impressions <= existing().impressions + 1 &&
+                           incoming().clicks >= existing().clicks &&
+                           incoming().clicks <= existing().clicks + 1
+                         )
+                       );
+
+      allow delete: if isAdmin() && isValidId(campaignId);
+    }
+
+    // 5. Verified Official Brands (Admin managed)
+    match /verified_brands/{brandId} {
+      allow get: if isSignedIn() && isValidId(brandId) && (resource.data.active == true || isAdmin());
+      allow list: if isSignedIn() && (resource.data.active == true || isBootstrapAdmin());
+
+      allow create: if isAdmin() &&
+                       isValidId(brandId) &&
+                       incoming().verifiedBy == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'brandName', 'motherCompany', 'country', 'verificationTipBn',
+                         'verificationTipEn', 'active', 'verifiedBy', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'brandName', 'motherCompany', 'country', 'verificationTipBn',
+                         'verificationTipEn', 'officialUrl', 'active', 'verifiedBy', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidVerifiedBrand(incoming());
+
+      allow update: if isAdmin() &&
+                       isValidId(brandId) &&
+                       incoming().verifiedBy == existing().verifiedBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidVerifiedBrand(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'brandName', 'motherCompany', 'country', 'verificationTipBn',
+                         'verificationTipEn', 'officialUrl', 'active', 'updatedAt'
+                       ]);
+
+      allow delete: if isAdmin() && isValidId(brandId);
+    }
+
+    // 6. User product reports & counterfeit flags
+    match /product_reports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId) && (resource.data.reporterUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.reporterUid == request.auth.uid || isBootstrapAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(reportId) &&
+                       incoming().reporterUid == request.auth.uid &&
+                       incoming().status == 'OPEN' &&
+                       incoming().keys().hasAll([
+                         'barcode', 'productName', 'reason', 'details', 'reporterUid',
+                         'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'barcode', 'productName', 'reason', 'details', 'reporterUid',
+                         'reporterEmail', 'status', 'adminNote', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidProductReport(incoming());
+
+      allow update: if isAdmin() &&
+                       isValidId(reportId) &&
+                       incoming().reporterUid == existing().reporterUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidProductReport(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(reportId);
+    }
+
+    // 7. Dynamic App Config (e.g. /app_config/settings)
+    match /app_config/{configId} {
+      allow get: if isSignedIn() && isValidId(configId);
+      allow list: if false;
+
+      allow create: if isAdmin() &&
+                       isValidId(configId) &&
+                       incoming().updatedBy == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'dailyFreeAiLimit', 'sponsoredAdsEnabled', 'announcementBn',
+                         'announcementEn', 'updatedBy', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'dailyFreeAiLimit', 'sponsoredAdsEnabled', 'announcementBn',
+                         'announcementEn', 'updatedBy', 'updatedAt'
+                       ]) &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidAppConfig(incoming());
+
+      allow update: if isAdmin() &&
+                       isValidId(configId) &&
+                       incoming().updatedBy == request.auth.uid &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidAppConfig(incoming());
+
+      allow delete: if false;
+    }
+
+    // 8. Admin operators registry
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if isBootstrapAdmin();
+
+      allow create: if isAdmin() &&
+                       isValidId(uid) &&
+                       incoming().addedBy == request.auth.uid &&
+                       incoming().keys().hasAll(['uid', 'email', 'name', 'addedBy', 'createdAt']) &&
+                       incoming().keys().hasOnly(['uid', 'email', 'name', 'addedBy', 'createdAt']) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       isValidAdminUser(incoming(), uid);
+
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+  }
+}

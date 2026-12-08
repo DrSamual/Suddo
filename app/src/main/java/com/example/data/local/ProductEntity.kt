@@ -2,8 +2,8 @@ package com.example.data.local
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
-import com.example.data.model.HealthGrade
 import com.example.data.model.HalalStatus
+import com.example.data.model.HealthGrade
 import com.example.data.model.ProductInfo
 
 @Entity(tableName = "scanned_products")
@@ -40,21 +40,16 @@ data class ProductEntity(
 
     val aiThinkingAnalysis: String,
     val isAiAnalyzed: Boolean,
+    val dataSource: String = "Local Cache",
+    val scanCount: Int = 1,
+    val contributedBy: String? = null,
     val isBookmarked: Boolean,
     val scannedAt: Long
 )
 
 fun ProductEntity.toDomain(): ProductInfo {
-    val grade = try {
-        HealthGrade.valueOf(healthGrade)
-    } catch (e: Exception) {
-        HealthGrade.UNKNOWN
-    }
-    val halal = try {
-        HalalStatus.valueOf(halalStatus)
-    } catch (e: Exception) {
-        HalalStatus.UNKNOWN
-    }
+    val grade = enumValues<HealthGrade>().firstOrNull { it.name == healthGrade } ?: HealthGrade.UNKNOWN
+    val halal = enumValues<HalalStatus>().firstOrNull { it.name == halalStatus } ?: HalalStatus.UNKNOWN
     val additivesList = if (additivesJson.isBlank()) emptyList() else additivesJson.split(";;").filter { it.isNotBlank() }
     val allergensList = if (allergensJson.isBlank()) emptyList() else allergensJson.split(";;").filter { it.isNotBlank() }
 
@@ -87,6 +82,9 @@ fun ProductEntity.toDomain(): ProductInfo {
         allergens = allergensList,
         aiThinkingAnalysis = aiThinkingAnalysis,
         isAiAnalyzed = isAiAnalyzed,
+        dataSource = dataSource,
+        scanCount = scanCount,
+        contributedBy = contributedBy,
         isBookmarked = isBookmarked,
         scannedAt = scannedAt
     )
@@ -122,6 +120,9 @@ fun ProductInfo.toEntity(): ProductEntity {
         allergensJson = allergens.joinToString(";;"),
         aiThinkingAnalysis = aiThinkingAnalysis,
         isAiAnalyzed = isAiAnalyzed,
+        dataSource = dataSource,
+        scanCount = scanCount,
+        contributedBy = contributedBy,
         isBookmarked = isBookmarked,
         scannedAt = scannedAt
     )

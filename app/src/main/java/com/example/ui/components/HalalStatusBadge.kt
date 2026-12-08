@@ -16,9 +16,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.GppBad
 import androidx.compose.material.icons.rounded.GppMaybe
-import androidx.compose.material.icons.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.ReportProblem
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Verified
@@ -59,7 +59,7 @@ fun HalalStatusBadge(
         HalalStatus.HALAL -> Pair(HealthGreen, Icons.Rounded.Verified)
         HalalStatus.HARAM -> Pair(HealthRed, Icons.Rounded.GppBad)
         HalalStatus.MASHBOOH -> Pair(HealthAmber, Icons.Rounded.GppMaybe)
-        HalalStatus.UNKNOWN -> Pair(Color.Gray, Icons.Rounded.HelpOutline)
+        HalalStatus.UNKNOWN -> Pair(Color.Gray, Icons.AutoMirrored.Rounded.HelpOutline)
     }
 
     ElevatedCard(

@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -31,18 +34,25 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.QrCodeScanner
+import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bookmarks
+import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.CenterFocusStrong
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.CompareArrows
 import androidx.compose.material.icons.rounded.CorporateFare
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.MonitorHeart
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Search
@@ -51,10 +61,13 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -78,6 +91,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -86,6 +100,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -93,14 +108,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.data.model.AppConfig
 import com.example.data.model.HalalStatus
 import com.example.data.model.HealthGrade
 import com.example.data.model.ProductInfo
+import com.example.ui.auth.signOutUser
+import com.example.ui.components.CompareProductsDialog
+import com.example.ui.components.HealthProfileDialog
 import com.example.ui.components.LanguageToggle
 import com.example.ui.components.ProductCard
 import com.example.ui.theme.CorporateBlue
@@ -109,6 +130,7 @@ import com.example.ui.theme.EmeraldPrimary
 import com.example.ui.theme.HealthGreen
 import com.example.ui.theme.TealBright
 import com.example.ui.viewmodel.AppLanguage
+import com.example.ui.viewmodel.HistoryState
 import com.example.ui.viewmodel.ProductUiState
 import com.example.ui.viewmodel.ProductViewModel
 
@@ -134,19 +156,41 @@ private enum class ListFilter(val labelBn: String, val labelEn: String) {
 @Composable
 fun HomeScreen(
     viewModel: ProductViewModel,
+    userDisplayName: String? = null,
+    userEmail: String? = null,
     onNavigateToDetail: (ProductInfo) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val language by viewModel.currentLanguage.collectAsStateWithLifecycle()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val historyState by viewModel.historyState.collectAsStateWithLifecycle()
     val scanHistory by viewModel.scanHistory.collectAsStateWithLifecycle()
     val bookmarks by viewModel.bookmarks.collectAsStateWithLifecycle()
+    val healthProfile by viewModel.healthProfile.collectAsStateWithLifecycle()
+    val appConfig by viewModel.appConfig.collectAsStateWithLifecycle()
+    val quotaUsedToday by viewModel.quotaUsedToday.collectAsStateWithLifecycle()
+    val isAdminUser by viewModel.isAdminUser.collectAsStateWithLifecycle()
+
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember(context) { CredentialManager.create(context) }
 
     val isBn = language == AppLanguage.BANGLA
     var barcodeInput by remember { mutableStateOf("") }
     var currentDestination by remember { mutableStateOf(HomeDestination.SCAN) }
     var activeFilter by remember { mutableStateOf(ListFilter.ALL) }
+    var showAccountMenu by remember { mutableStateOf(false) }
+    var showHealthProfileDialog by remember { mutableStateOf(false) }
+    var showCompareDialog by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.analyzeImageFromUri(context, uri)
+        }
+    }
 
     if (uiState is ProductUiState.Success) {
         onNavigateToDetail((uiState as ProductUiState.Success).product)
@@ -225,11 +269,100 @@ fun HomeScreen(
                             }
                         },
                         actions = {
+                            IconButton(
+                                onClick = { showHealthProfileDialog = true },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("home_health_profile_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.HealthAndSafety,
+                                    contentDescription = if (isBn) "স্বাস্থ্য প্রোফাইল" else "Health Profile",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            if (scanHistory.size >= 2) {
+                                IconButton(
+                                    onClick = { showCompareDialog = true },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("home_compare_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.CompareArrows,
+                                        contentDescription = if (isBn) "পণ্যের তুলনা" else "Compare Products",
+                                        tint = MaterialTheme.colorScheme.secondary
+                                    )
+                                }
+                            }
                             LanguageToggle(
                                 currentLanguage = language,
-                                onToggle = { viewModel.toggleLanguage() },
-                                modifier = Modifier.padding(end = 12.dp)
+                                onToggle = { viewModel.toggleLanguage() }
                             )
+                            Box {
+                                IconButton(
+                                    onClick = { showAccountMenu = true },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("account_menu_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AccountCircle,
+                                        contentDescription = if (isBn) "অ্যাকাউন্ট" else "Account",
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                DropdownMenu(
+                                    expanded = showAccountMenu,
+                                    onDismissRequest = { showAccountMenu = false }
+                                ) {
+                                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.CloudDone,
+                                                contentDescription = null,
+                                                tint = HealthGreen,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = userDisplayName?.takeIf { it.isNotBlank() }
+                                                    ?: if (isBn) "ফায়ারবেস সিঙ্ক চালু" else "Cloud Sync Active",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        if (!userEmail.isNullOrBlank()) {
+                                            Spacer(modifier = Modifier.height(2.dp))
+                                            Text(
+                                                text = userEmail,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                    HorizontalDivider()
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(if (isBn) "সাইন-আউট করুন" else "Sign out")
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Rounded.Logout,
+                                                contentDescription = null
+                                            )
+                                        },
+                                        onClick = {
+                                            showAccountMenu = false
+                                            signOutUser(credentialManager, scope)
+                                        },
+                                        modifier = Modifier.testTag("sign_out_menu_item")
+                                    )
+                                }
+                            }
                         },
                         colors = TopAppBarDefaults.topAppBarColors(
                             containerColor = MaterialTheme.colorScheme.surface
@@ -288,6 +421,11 @@ fun HomeScreen(
                                 barcodeInput = barcodeInput,
                                 onBarcodeInputChange = { barcodeInput = it },
                                 onOpenCamera = { viewModel.setCameraScannerActive(true) },
+                                onPickPhoto = {
+                                    photoPickerLauncher.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                    )
+                                },
                                 onSearch = { code ->
                                     focusManager.clearFocus()
                                     viewModel.lookupProduct(code)
@@ -295,7 +433,10 @@ fun HomeScreen(
                                 recentScans = scanHistory.take(3),
                                 onSelectProduct = { viewModel.selectProduct(it) },
                                 onToggleBookmark = { viewModel.toggleBookmark(it) },
-                                onViewAllHistory = { currentDestination = HomeDestination.HISTORY }
+                                onViewAllHistory = { currentDestination = HomeDestination.HISTORY },
+                                appConfig = appConfig,
+                                quotaUsedToday = quotaUsedToday,
+                                isAdminUser = isAdminUser
                             )
 
                             HomeDestination.HISTORY -> ProductCollectionList(
@@ -322,6 +463,23 @@ fun HomeScreen(
                                 onToggleBookmark = { viewModel.toggleBookmark(it) },
                                 onClearHistory = {},
                                 onScanNow = { viewModel.setCameraScannerActive(true) }
+                            )
+                        }
+                    }
+                    if (historyState is HistoryState.Error) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .align(Alignment.BottomCenter)
+                                .padding(12.dp),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text(
+                                text = (historyState as HistoryState.Error).message,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.padding(12.dp)
                             )
                         }
                     }
@@ -359,14 +517,14 @@ fun HomeScreen(
                     }
                     Spacer(modifier = Modifier.height(20.dp))
                     Text(
-                        text = if (isBn) "গভীর বিশ্লেষণ চলছে..." else "Analyzing Product Intelligence...",
+                        text = if (isBn) "ফায়ারবেস, অনলাইন ও AI বিশ্লেষণ চলছে..." else "Searching Cloud, Web & AI...",
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                         textAlign = TextAlign.Center
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = if (isBn) "মাদার কোম্পানি, পুষ্টিমান ও হালাল স্ট্যাটাস যাচাই করা হচ্ছে (#$loadingBarcode)" else "Tracing parent company, nutrition & Halal status (#$loadingBarcode)",
+                        text = if (isBn) "ডাটাবেস, অনলাইন সোর্স, মাদার কোম্পানি ও স্বাস্থ্য স্কোর যাচাই হচ্ছে (#$loadingBarcode)" else "Checking Firestore catalog, online sources, parent co. & health score (#$loadingBarcode)",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
@@ -411,6 +569,24 @@ fun HomeScreen(
             }
         }
     }
+
+    if (showHealthProfileDialog) {
+        HealthProfileDialog(
+            currentProfile = healthProfile,
+            language = language,
+            onSave = { viewModel.updateHealthProfile(it) },
+            onDismiss = { showHealthProfileDialog = false }
+        )
+    }
+
+    if (showCompareDialog && scanHistory.size >= 2) {
+        CompareProductsDialog(
+            primaryProduct = scanHistory.first(),
+            availableProducts = scanHistory,
+            language = language,
+            onDismiss = { showCompareDialog = false }
+        )
+    }
 }
 
 @Composable
@@ -420,17 +596,59 @@ private fun ScanDashboardContent(
     barcodeInput: String,
     onBarcodeInputChange: (String) -> Unit,
     onOpenCamera: () -> Unit,
+    onPickPhoto: () -> Unit,
     onSearch: (String) -> Unit,
     recentScans: List<ProductInfo>,
     onSelectProduct: (ProductInfo) -> Unit,
     onToggleBookmark: (ProductInfo) -> Unit,
-    onViewAllHistory: () -> Unit
+    onViewAllHistory: () -> Unit,
+    appConfig: AppConfig,
+    quotaUsedToday: Int,
+    isAdminUser: Boolean
 ) {
+    val announcement = if (isBn) {
+        appConfig.announcementBn.ifBlank { appConfig.announcementEn }
+    } else {
+        appConfig.announcementEn.ifBlank { appConfig.announcementBn }
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        if (announcement.isNotBlank()) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.75f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.28f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("home_announcement_banner")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(14.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Campaign,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = announcement,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    }
+                }
+            }
+        }
+
         // 1. Editorial Hero Card with Custom Art Banner
         item {
             ElevatedCard(
@@ -524,9 +742,64 @@ private fun ScanDashboardContent(
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
-                                text = if (isBn) "ক্যামেরা দিয়ে স্ক্যান করুন" else "Scan Barcode / QR",
+                                text = if (isBn) "ক্যামেরা দিয়ে স্ক্যান করুন" else "Scan Barcode / Photo",
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = onPickPhoto,
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.45f)),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                contentColor = Color.White
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("pick_photo_ai_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PhotoLibrary,
+                                contentDescription = null,
+                                modifier = Modifier.size(19.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (isBn) "গ্যালারি থেকে ছবি দিয়ে পণ্য চিনুন" else "Identify from Gallery Photo",
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = Color.White.copy(alpha = 0.12f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("daily_ai_quota_pill")
+                        ) {
+                            Text(
+                                text = when {
+                                    isAdminUser -> if (isBn) {
+                                        "👑 এডমিন মোড: আনলিমিটেড ফ্রি AI ভিশন ও যাচাই"
+                                    } else {
+                                        "👑 Admin Mode: Unlimited AI Vision"
+                                    }
+                                    else -> if (isBn) {
+                                        "✨ আজকের ফ্রি AI ছবি/যাচাই ব্যবহার: $quotaUsedToday/${appConfig.dailyFreeAiLimit} (বারকোড আনলিমিটেড)"
+                                    } else {
+                                        "✨ Daily Free AI Photo Quota: $quotaUsedToday/${appConfig.dailyFreeAiLimit} (Barcodes Unlimited)"
+                                    }
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White.copy(alpha = 0.9f),
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                             )
                         }
                     }

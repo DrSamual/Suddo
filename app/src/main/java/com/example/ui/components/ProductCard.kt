@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.example.data.model.CountryFlagHelper
 import com.example.data.model.HalalStatus
 import com.example.data.model.HealthGrade
 import com.example.data.model.ProductInfo
@@ -143,13 +144,11 @@ fun ProductCard(
                 Spacer(modifier = Modifier.height(3.dp))
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Rounded.Apartment,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier.size(13.dp)
+                    Text(
+                        text = CountryFlagHelper.flagForCountry(product.originCountry),
+                        fontSize = 12.sp
                     )
-                    Spacer(modifier = Modifier.width(4.dp))
+                    Spacer(modifier = Modifier.width(5.dp))
                     Text(
                         text = product.motherCompany,
                         style = MaterialTheme.typography.bodySmall,

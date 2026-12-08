@@ -1,0 +1,238 @@
+{
+  "entities": {
+    "Product": {
+      "title": "Product",
+      "description": "Shared global food and consumer product intelligence entry indexed by sanitized barcode.",
+      "type": "object",
+      "properties": {
+        "barcode": { "type": "string", "description": "Product barcode or numeric identifier" },
+        "name": { "type": "string", "description": "Product display name" },
+        "brand": { "type": "string", "description": "Brand name" },
+        "imageUrl": { "type": "string", "description": "Optional product photo URL" },
+        "quantity": { "type": "string", "description": "Optional package size or net weight" },
+        "categories": { "type": "string", "description": "Optional product categories" },
+        "originCountry": { "type": "string", "description": "Optional origin or manufacturing country" },
+        "motherCompany": { "type": "string", "description": "Parent conglomerate or manufacturer" },
+        "motherCompanyCountry": { "type": "string", "description": "Optional headquarters country of parent company" },
+        "corporateDetails": { "type": "string", "description": "Corporate lineage explanation" },
+        "healthGrade": {
+          "type": "string",
+          "enum": ["EXCELLENT", "GOOD", "MODERATE", "POOR", "CRITICAL", "UNKNOWN"],
+          "description": "Health grade classification"
+        },
+        "healthScore": { "type": "integer", "description": "0-100 numerical health score" },
+        "healthSummary": { "type": "string", "description": "Health summary verdict" },
+        "nutriScore": { "type": "string", "description": "Optional Nutri-Score letter (a-e)" },
+        "novaGroup": { "type": "integer", "description": "Optional NOVA processing group (1-4)" },
+        "energyKcal": { "type": "number", "description": "Optional energy in kcal per 100g" },
+        "sugarGrams": { "type": "number", "description": "Optional sugars in grams per 100g" },
+        "fatGrams": { "type": "number", "description": "Optional total fat in grams per 100g" },
+        "saturatedFatGrams": { "type": "number", "description": "Optional saturated fat in grams per 100g" },
+        "sodiumMg": { "type": "number", "description": "Optional sodium in mg per 100g" },
+        "proteinGrams": { "type": "number", "description": "Optional protein in grams per 100g" },
+        "halalStatus": {
+          "type": "string",
+          "enum": ["HALAL", "HARAM", "MASHBOOH", "UNKNOWN"],
+          "description": "Halal dietary verification status"
+        },
+        "halalDetails": { "type": "string", "description": "Detailed Halal verification notes" },
+        "ingredientsText": { "type": "string", "description": "Raw ingredient list text" },
+        "additives": { "type": "array", "description": "List of detected E-codes or additives" },
+        "allergens": { "type": "array", "description": "List of detected allergens" },
+        "aiThinkingAnalysis": { "type": "string", "description": "In-depth Gemini High Thinking analysis" },
+        "dataSource": { "type": "string", "description": "Sources used to compile product profile" },
+        "aiAnalyzed": { "type": "boolean", "description": "Whether AI analysis completed" },
+        "contributedBy": { "type": "string", "description": "UID of authenticated user who created entry" },
+        "scanCount": { "type": "integer", "description": "Number of times scanned across users" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp" }
+      },
+      "required": [
+        "barcode", "name", "brand", "motherCompany", "corporateDetails",
+        "healthGrade", "healthScore", "healthSummary", "halalStatus",
+        "halalDetails", "ingredientsText", "additives", "allergens",
+        "aiThinkingAnalysis", "dataSource", "aiAnalyzed", "contributedBy",
+        "scanCount", "createdAt", "updatedAt"
+      ]
+    },
+    "UserScan": {
+      "title": "UserScan",
+      "description": "User-scoped scan history and bookmark record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Authenticated user UID" },
+        "barcode": { "type": "string", "description": "Scanned product barcode" },
+        "name": { "type": "string", "description": "Cached product name" },
+        "brand": { "type": "string", "description": "Cached brand name" },
+        "motherCompany": { "type": "string", "description": "Cached mother company" },
+        "healthGrade": {
+          "type": "string",
+          "enum": ["EXCELLENT", "GOOD", "MODERATE", "POOR", "CRITICAL", "UNKNOWN"],
+          "description": "Cached health grade"
+        },
+        "healthScore": { "type": "integer", "description": "Cached 0-100 health score" },
+        "halalStatus": {
+          "type": "string",
+          "enum": ["HALAL", "HARAM", "MASHBOOH", "UNKNOWN"],
+          "description": "Cached Halal status"
+        },
+        "imageUrl": { "type": "string", "description": "Optional product photo URL" },
+        "bookmarked": { "type": "boolean", "description": "Whether user saved/bookmarked this item" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp" }
+      },
+      "required": [
+        "userId", "barcode", "name", "brand", "motherCompany",
+        "healthGrade", "healthScore", "halalStatus", "bookmarked",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "CachedAlternatives": {
+      "title": "CachedAlternatives",
+      "description": "Cached AI-generated healthy/local alternatives per barcode to minimize repeat AI API cost.",
+      "type": "object",
+      "properties": {
+        "barcode": { "type": "string", "description": "Sanitized product barcode" },
+        "alternatives": { "type": "array", "description": "List of suggested alternatives" },
+        "contributedBy": { "type": "string", "description": "UID of contributor" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp" }
+      },
+      "required": ["barcode", "alternatives", "contributedBy", "createdAt", "updatedAt"]
+    },
+    "SponsoredAlternative": {
+      "title": "SponsoredAlternative",
+      "description": "Company-paid sponsored alternative campaign managed via Admin app.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Promoted product name" },
+        "brandAndCountry": { "type": "string", "description": "Brand and country display label" },
+        "categoryKeywords": { "type": "string", "description": "Comma-separated keywords or categories to match" },
+        "reasonBn": { "type": "string", "description": "Bangla benefit description" },
+        "reasonEn": { "type": "string", "description": "English benefit description" },
+        "actionUrl": { "type": "string", "description": "Optional official store or product URL" },
+        "bangladeshi": { "type": "boolean", "description": "Whether the promoted item is Bangladeshi" },
+        "active": { "type": "boolean", "description": "Whether campaign is currently live" },
+        "priority": { "type": "integer", "description": "Sorting priority (1-100)" },
+        "impressions": { "type": "integer", "description": "Total view impressions" },
+        "clicks": { "type": "integer", "description": "Total click-throughs" },
+        "createdBy": { "type": "string", "description": "Admin UID who created the campaign" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp" }
+      },
+      "required": [
+        "name", "brandAndCountry", "categoryKeywords", "reasonBn", "reasonEn",
+        "bangladeshi", "active", "priority", "impressions", "clicks",
+        "createdBy", "createdAt", "updatedAt"
+      ]
+    },
+    "VerifiedBrand": {
+      "title": "VerifiedBrand",
+      "description": "Officially verified brand entry managed by Admin to help users spot authentic products.",
+      "type": "object",
+      "properties": {
+        "brandName": { "type": "string", "description": "Brand name matched against products" },
+        "motherCompany": { "type": "string", "description": "Official parent company name" },
+        "country": { "type": "string", "description": "Origin or headquarters country" },
+        "verificationTipBn": { "type": "string", "description": "Bangla authenticity/seal tip" },
+        "verificationTipEn": { "type": "string", "description": "English authenticity/seal tip" },
+        "officialUrl": { "type": "string", "description": "Optional official store/verification URL" },
+        "active": { "type": "boolean", "description": "Whether verification badge is active" },
+        "verifiedBy": { "type": "string", "description": "Admin UID" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp" }
+      },
+      "required": [
+        "brandName", "motherCompany", "country", "verificationTipBn",
+        "verificationTipEn", "active", "verifiedBy", "createdAt", "updatedAt"
+      ]
+    },
+    "ProductReport": {
+      "title": "ProductReport",
+      "description": "User-submitted wrong information or suspected counterfeit report.",
+      "type": "object",
+      "properties": {
+        "barcode": { "type": "string", "description": "Reported product barcode" },
+        "productName": { "type": "string", "description": "Reported product name" },
+        "reason": {
+          "type": "string",
+          "enum": ["WRONG_INFO", "COUNTERFEIT_SUSPECT", "HALAL_DISPUTE", "OTHER"],
+          "description": "Report category"
+        },
+        "details": { "type": "string", "description": "User explanation of the issue" },
+        "reporterUid": { "type": "string", "description": "Authenticated user UID" },
+        "reporterEmail": { "type": "string", "description": "Optional user email" },
+        "status": {
+          "type": "string",
+          "enum": ["OPEN", "RESOLVED", "DISMISSED"],
+          "description": "Moderation status"
+        },
+        "adminNote": { "type": "string", "description": "Optional admin resolution note" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp" }
+      },
+      "required": ["barcode", "productName", "reason", "details", "reporterUid", "status", "createdAt", "updatedAt"]
+    },
+    "AppConfig": {
+      "title": "AppConfig",
+      "description": "Global dynamic app settings managed via Admin Panel.",
+      "type": "object",
+      "properties": {
+        "dailyFreeAiLimit": { "type": "integer", "description": "Daily free AI vision/authenticity checks per user" },
+        "sponsoredAdsEnabled": { "type": "boolean", "description": "Global toggle for sponsored alternatives" },
+        "announcementBn": { "type": "string", "description": "Optional Bangla announcement banner" },
+        "announcementEn": { "type": "string", "description": "Optional English announcement banner" },
+        "updatedBy": { "type": "string", "description": "Admin UID" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp" }
+      },
+      "required": ["dailyFreeAiLimit", "sponsoredAdsEnabled", "announcementBn", "announcementEn", "updatedBy", "updatedAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized admin operator record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID of admin" },
+        "email": { "type": "string", "description": "Admin email address" },
+        "name": { "type": "string", "description": "Admin display name" },
+        "addedBy": { "type": "string", "description": "UID of admin who granted access" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp" }
+      },
+      "required": ["uid", "email", "name", "addedBy", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/products/{barcode}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Shared cloud product catalog keyed by barcode."
+    },
+    "/users/{userId}/scans/{barcode}": {
+      "schema": { "$ref": "#/entities/UserScan" },
+      "description": "Per-user scan history and bookmarked products."
+    },
+    "/product_alternatives/{barcode}": {
+      "schema": { "$ref": "#/entities/CachedAlternatives" },
+      "description": "Shared cached AI alternatives per barcode."
+    },
+    "/sponsored_alternatives/{campaignId}": {
+      "schema": { "$ref": "#/entities/SponsoredAlternative" },
+      "description": "Sponsored product alternative campaigns."
+    },
+    "/verified_brands/{brandId}": {
+      "schema": { "$ref": "#/entities/VerifiedBrand" },
+      "description": "Official verified brand registry."
+    },
+    "/product_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/ProductReport" },
+      "description": "User-submitted product correction and counterfeit reports."
+    },
+    "/app_config/{configId}": {
+      "schema": { "$ref": "#/entities/AppConfig" },
+      "description": "Global dynamic app configuration (settings)."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Authorized admin user registry."
+    }
+  }
+}

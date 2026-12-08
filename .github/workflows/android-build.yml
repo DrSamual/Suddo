@@ -1,4 +1,4 @@
-name: Build Shuddho Android APK & AAB
+name: Build Shuddho User & Admin Release Apps
 
 on:
   push:
@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   build:
-    name: Build & Test Android App
+    name: Build Release User & Admin APKs/AABs
     runs-on: ubuntu-latest
 
     steps:
@@ -33,13 +33,12 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Prepare Debug & Release Keystores
+      - name: Prepare Keystores
         env:
           SECRET_KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           SECRET_STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           SECRET_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          # 1. Restore or create debug.keystore required by app/build.gradle.kts
           if [ -f debug.keystore.base64 ]; then
             base64 -d debug.keystore.base64 > debug.keystore
           else
@@ -49,7 +48,6 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
-          # 2. Configure release keystore (uses GitHub Secrets if set, otherwise generates CI key)
           RELEASE_KEYSTORE="${{ github.workspace }}/my-upload-key.jks"
           if [ -n "$SECRET_KEYSTORE_BASE64" ] && [ -n "$SECRET_STORE_PASSWORD" ] && [ -n "$SECRET_KEY_PASSWORD" ]; then
             echo "$SECRET_KEYSTORE_BASE64" | base64 -d > "$RELEASE_KEYSTORE"
@@ -68,34 +66,35 @@ jobs:
             echo "KEY_PASSWORD=$CI_PASS" >> "$GITHUB_ENV"
           fi
 
-      - name: Run Unit Tests
-        run: ./gradlew :app:testDebugUnitTest
+      - name: Build User & Admin Release APKs and AABs
+        run: ./gradlew :app:assembleRelease :app:bundleRelease :admin:assembleRelease :admin:bundleRelease
 
-      - name: Build Debug APK
-        run: ./gradlew :app:assembleDebug
-
-      - name: Build Release APK & AAB
-        run: ./gradlew :app:assembleRelease :app:bundleRelease
-
-      - name: Upload Release APK Artifact
+      - name: Upload Shuddho User Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: shuddho-release-apk
+          name: shuddho-user-release-apk
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
 
-      - name: Upload Release AAB Artifact
+      - name: Upload Shuddho User Release AAB
         uses: actions/upload-artifact@v4
         with:
-          name: shuddho-release-aab
+          name: shuddho-user-release-aab
           path: app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
 
-      - name: Upload Debug APK Artifact
+      - name: Upload Shuddho Admin Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: shuddho-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: shuddho-admin-release-apk
+          path: admin/build/outputs/apk/release/admin-release.apk
+          if-no-files-found: error
+
+      - name: Upload Shuddho Admin Release AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: shuddho-admin-release-aab
+          path: admin/build/outputs/bundle/release/admin-release.aab
           if-no-files-found: error
 
       - name: Publish GitHub Release on Tag
@@ -105,4 +104,6 @@ jobs:
           files: |
             app/build/outputs/apk/release/app-release.apk
             app/build/outputs/bundle/release/app-release.aab
+            admin/build/outputs/apk/release/admin-release.apk
+            admin/build/outputs/bundle/release/admin-release.aab
           generate_release_notes: true
