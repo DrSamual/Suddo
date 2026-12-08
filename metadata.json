@@ -1,0 +1,6 @@
+{
+  "name": "Shuddho",
+  "description": "Global product and food intelligence scanner: checks barcode/QR code, parent company, health quality, and Halal status.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
