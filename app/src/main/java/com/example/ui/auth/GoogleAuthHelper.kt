@@ -2,12 +2,14 @@ package com.example.ui.auth
 
 import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.util.Log
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import com.example.R
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -23,22 +25,18 @@ import kotlinx.coroutines.withContext
 
 private const val AUTH_TAG = "Auth"
 
-private fun resolveDefaultWebClientId(context: Context): String? {
-    // 1. Try resource lookup
-    try {
-        val resId = context.resources.getIdentifier(
-            "default_web_client_id",
-            "string",
-            context.packageName
-        )
-        if (resId != 0) {
-            val value = context.getString(resId)
-            if (value.isNotBlank()) return value
-        }
-    } catch (_: Exception) {}
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
 
-    // 2. Fallback hardcoded client ID from sonorabd Firebase project
-    return "762685829551-ktd20kb3lmugq05vh4e91lmt45asqpdg.apps.googleusercontent.com"
+private fun resolveDefaultWebClientId(context: Context): String? {
+    return try {
+        context.getString(R.string.default_web_client_id).takeIf { it.isNotBlank() }
+    } catch (_: Exception) {
+        null
+    }
 }
 
 /**
@@ -96,15 +94,15 @@ fun onGoogleSignInClicked(
     onAuthSuccess: () -> Unit,
     onAuthError: (String) -> Unit,
     scope: CoroutineScope,
-    onAuthCancelled: () -> Unit = {}
+    onAuthCancelled: (String?) -> Unit = {}
 ) {
     val clientId = resolveDefaultWebClientId(context)
     if (clientId == null) {
-        onAuthError("Google Sign-In configuration missing: add google-services.json with OAuth Web Client ID.")
+        onAuthError("Google Sign-In configuration missing: default_web_client_id not found. Add valid app/google-services.json.")
         return
     }
 
-    val activity = context as? Activity
+    val activity = context.findActivity()
     if (activity == null) {
         onAuthError("Unable to start sign-in from non-activity context")
         return
@@ -127,12 +125,12 @@ fun onGoogleSignInClicked(
                 onAuthError("Unexpected credential type returned")
             }
         } catch (e: GetCredentialCancellationException) {
-            Log.w(AUTH_TAG, "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
-            onAuthCancelled()
+            Log.w(AUTH_TAG, "Google Sign-In cancelled or dismissed: ${e.message}", e)
+            onAuthCancelled(e.localizedMessage)
         } catch (e: Exception) {
             Log.e(AUTH_TAG, "Google Sign-In failed", e)
             val causeMsg = e.cause?.localizedMessage ?: e.localizedMessage ?: "Unknown error"
-            onAuthError("Google Sign-In failed: $causeMsg. (Ensure Google provider is enabled in Firebase Console & SHA-1 is added).")
+            onAuthError("Google Sign-In failed: $causeMsg")
         }
     }
 }

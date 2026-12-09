@@ -53,6 +53,7 @@ import com.example.admin.ui.AdminAccessState
 import com.example.admin.ui.AdminDashboardScreen
 import com.example.admin.ui.AdminViewModel
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -60,11 +61,30 @@ import com.google.firebase.firestore.FirebaseFirestore
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val firebaseReady = try {
+            if (FirebaseApp.getApps(this).isEmpty()) {
+                FirebaseApp.initializeApp(this) != null
+            } else {
+                true
+            }
+        } catch (_: Exception) {
+            false
+        }
         enableEdgeToEdge()
         setContent {
             ShuddhoAdminTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    ShuddhoAdminRoot()
+                    if (firebaseReady && FirebaseApp.getApps(this).isNotEmpty()) {
+                        ShuddhoAdminRoot()
+                    } else {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize().padding(24.dp)) {
+                            Text(
+                                text = "Firebase কনফিগারেশন পাওয়া যায়নি। অনুগ্রহ করে admin/google-services.json যাচাই করে আবার বিল্ড করুন।",
+                                style = MaterialTheme.typography.bodyLarge,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
                 }
             }
         }

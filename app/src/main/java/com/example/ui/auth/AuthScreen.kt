@@ -265,27 +265,6 @@ fun AuthScreen(
                 }
             }
 
-            // Helpful note regarding browser preview emulators
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 14.dp)
-            ) {
-                Text(
-                    text = if (isBn) {
-                        "টিপস: ব্রাউজার প্রিভিউ এমুলেটরে Google Play Services না থাকায় পপআপ নাও খুলতে পারে। সঠিক কার্যকারিতা দেখতে রিয়েল ফোন বা APK ইনস্টল করে টেস্ট করুন।"
-                    } else {
-                        "Tip: Browser preview emulators lack Google Play Services. Test on a real device or installed APK for full Google Sign-In support."
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(12.dp)
-                )
-            }
-
             Button(
                 onClick = {
                     errorMessage = null
@@ -302,8 +281,13 @@ fun AuthScreen(
                             errorMessage = msg
                         },
                         scope = scope,
-                        onAuthCancelled = {
+                        onAuthCancelled = { detail ->
                             isSigningIn = false
+                            errorMessage = if (isBn) {
+                                "গুগল সাইন-ইন সম্পন্ন হয়নি। বাতিল না করে থাকলে Release APK-র SHA-1 ফিঙ্গারপ্রিন্ট Firebase Console-এ যোগ আছে কিনা যাচাই করুন।"
+                            } else {
+                                "Google Sign-In was cancelled or rejected${if (!detail.isNullOrBlank()) " ($detail)" else ""}. If using a Release APK, verify its SHA-1 is added in Firebase Console."
+                            }
                         }
                     )
                 },

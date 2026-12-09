@@ -178,7 +178,10 @@ fun AdminAuthScreen(
                             errorMessage = msg
                         },
                         scope = scope,
-                        onAuthCancelled = { isSigningIn = false }
+                        onAuthCancelled = { detail ->
+                            isSigningIn = false
+                            errorMessage = "এডমিন গুগল সাইন-ইন সম্পন্ন হয়নি${if (!detail.isNullOrBlank()) " ($detail)" else ""}। Release APK ব্যবহার করলে এর SHA-1 ফিঙ্গারপ্রিন্ট Firebase Console-এ যুক্ত আছে কিনা দেখুন।"
+                        }
                     )
                 },
                 enabled = !isSigningIn && !isCheckingAuto,

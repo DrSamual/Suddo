@@ -33,7 +33,7 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Prepare Keystores
+      - name: Prepare Keystores & Print Signing Fingerprints
         env:
           SECRET_KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           SECRET_STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
@@ -49,11 +49,14 @@ jobs:
           fi
 
           RELEASE_KEYSTORE="${{ github.workspace }}/my-upload-key.jks"
+          USING_SECRET_KEYSTORE="false"
           if [ -n "$SECRET_KEYSTORE_BASE64" ] && [ -n "$SECRET_STORE_PASSWORD" ] && [ -n "$SECRET_KEY_PASSWORD" ]; then
             echo "$SECRET_KEYSTORE_BASE64" | base64 -d > "$RELEASE_KEYSTORE"
             echo "KEYSTORE_PATH=$RELEASE_KEYSTORE" >> "$GITHUB_ENV"
             echo "STORE_PASSWORD=$SECRET_STORE_PASSWORD" >> "$GITHUB_ENV"
             echo "KEY_PASSWORD=$SECRET_KEY_PASSWORD" >> "$GITHUB_ENV"
+            PASS_FOR_PRINT="$SECRET_STORE_PASSWORD"
+            USING_SECRET_KEYSTORE="true"
           else
             CI_PASS="$(openssl rand -hex 16)"
             echo "::add-mask::$CI_PASS"
@@ -64,36 +67,63 @@ jobs:
             echo "KEYSTORE_PATH=$RELEASE_KEYSTORE" >> "$GITHUB_ENV"
             echo "STORE_PASSWORD=$CI_PASS" >> "$GITHUB_ENV"
             echo "KEY_PASSWORD=$CI_PASS" >> "$GITHUB_ENV"
+            PASS_FOR_PRINT="$CI_PASS"
           fi
 
-      - name: Prepare Google Services Config
+          FINGERPRINTS="$(keytool -list -v -keystore "$RELEASE_KEYSTORE" -alias upload -storepass "$PASS_FOR_PRINT" | grep -E 'SHA1:|SHA256:')"
+          echo "$FINGERPRINTS" > release-sha-fingerprints.txt
+          {
+            echo "### Release Signing Certificate Fingerprints"
+            if [ "$USING_SECRET_KEYSTORE" = "false" ]; then
+              echo "> **Warning:** \`KEYSTORE_BASE64\` secret is not set, so a temporary keystore was generated for this build. Add its SHA-1 to Firebase Console (\`com.aistudio.shuddho.wkqzpx\` and \`com.aistudio.shuddho.wkqzpx.admin\`) OR configure a permanent \`KEYSTORE_BASE64\` secret so Google Sign-In works in the Release APK."
+            fi
+            echo '```text'
+            echo "$FINGERPRINTS"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Prepare & Validate Google Services Config
         env:
           APP_GS_SECRET: ${{ secrets.APP_GOOGLE_SERVICES_JSON }}
           ADMIN_GS_SECRET: ${{ secrets.ADMIN_GOOGLE_SERVICES_JSON }}
         run: |
-          if [ ! -f app/google-services.json ] && [ -n "$APP_GS_SECRET" ]; then
+          if [ -n "$APP_GS_SECRET" ]; then
             if echo "$APP_GS_SECRET" | grep -q '^{'; then
               printf '%s' "$APP_GS_SECRET" > app/google-services.json
             else
               printf '%s' "$APP_GS_SECRET" | base64 -d > app/google-services.json
             fi
           fi
-          if [ ! -f admin/google-services.json ] && [ -n "$ADMIN_GS_SECRET" ]; then
+          if [ -n "$ADMIN_GS_SECRET" ]; then
             if echo "$ADMIN_GS_SECRET" | grep -q '^{'; then
               printf '%s' "$ADMIN_GS_SECRET" > admin/google-services.json
             else
               printf '%s' "$ADMIN_GS_SECRET" | base64 -d > admin/google-services.json
             fi
           fi
-          if [ ! -f app/google-services.json ]; then
-            echo "::warning::app/google-services.json is missing! Firebase & Google Sign-In will not initialize unless app/google-services.json is committed or APP_GOOGLE_SERVICES_JSON secret is set."
+
+          if [ ! -f admin/google-services.json ] && [ -f app/google-services.json ]; then
+            cp app/google-services.json admin/google-services.json
           fi
-          if [ ! -f admin/google-services.json ]; then
-            echo "::warning::admin/google-services.json is missing! Admin Firebase & Google Sign-In will not initialize unless admin/google-services.json is committed or ADMIN_GOOGLE_SERVICES_JSON secret is set."
+
+          if [ ! -f app/google-services.json ] || ! grep -q '"com.aistudio.shuddho.wkqzpx"' app/google-services.json; then
+            echo "::error::app/google-services.json is missing or lacks package com.aistudio.shuddho.wkqzpx"
+            exit 1
+          fi
+          if [ ! -f admin/google-services.json ] || ! grep -q '"com.aistudio.shuddho.wkqzpx.admin"' admin/google-services.json; then
+            echo "::error::admin/google-services.json is missing or lacks package com.aistudio.shuddho.wkqzpx.admin"
+            exit 1
           fi
 
       - name: Build User & Admin Release APKs and AABs
         run: ./gradlew :app:assembleRelease :app:bundleRelease :admin:assembleRelease :admin:bundleRelease
+
+      - name: Upload Release SHA Fingerprints
+        uses: actions/upload-artifact@v4
+        with:
+          name: shuddho-release-sha-fingerprints
+          path: release-sha-fingerprints.txt
+          if-no-files-found: error
 
       - name: Upload Shuddho User Release APK
         uses: actions/upload-artifact@v4
@@ -132,4 +162,5 @@ jobs:
             app/build/outputs/bundle/release/app-release.aab
             admin/build/outputs/apk/release/admin-release.apk
             admin/build/outputs/bundle/release/admin-release.aab
+            release-sha-fingerprints.txt
           generate_release_notes: true
