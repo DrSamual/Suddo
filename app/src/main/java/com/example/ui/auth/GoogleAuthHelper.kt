@@ -131,7 +131,8 @@ fun onGoogleSignInClicked(
             onAuthCancelled()
         } catch (e: Exception) {
             Log.e(AUTH_TAG, "Google Sign-In failed", e)
-            onAuthError(e.localizedMessage ?: "Google Sign-In failed")
+            val causeMsg = e.cause?.localizedMessage ?: e.localizedMessage ?: "Unknown error"
+            onAuthError("Google Sign-In failed: $causeMsg. (Ensure Google provider is enabled in Firebase Console & SHA-1 is added).")
         }
     }
 }

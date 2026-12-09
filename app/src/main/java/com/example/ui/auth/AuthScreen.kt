@@ -265,6 +265,27 @@ fun AuthScreen(
                 }
             }
 
+            // Helpful note regarding browser preview emulators
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 14.dp)
+            ) {
+                Text(
+                    text = if (isBn) {
+                        "টিপস: ব্রাউজার প্রিভিউ এমুলেটরে Google Play Services না থাকায় পপআপ নাও খুলতে পারে। সঠিক কার্যকারিতা দেখতে রিয়েল ফোন বা APK ইনস্টল করে টেস্ট করুন।"
+                    } else {
+                        "Tip: Browser preview emulators lack Google Play Services. Test on a real device or installed APK for full Google Sign-In support."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(12.dp)
+                )
+            }
+
             Button(
                 onClick = {
                     errorMessage = null

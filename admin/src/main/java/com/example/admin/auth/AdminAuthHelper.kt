@@ -122,7 +122,8 @@ fun onAdminGoogleSignInClicked(
             onAuthCancelled()
         } catch (e: Exception) {
             Log.e(TAG, "Admin Sign-In failed", e)
-            onAuthError(e.localizedMessage ?: "Google Sign-In failed")
+            val causeMsg = e.cause?.localizedMessage ?: e.localizedMessage ?: "Unknown error"
+            onAuthError("Admin Sign-In failed: $causeMsg. (Ensure Google provider is enabled in Firebase Console & SHA-1 is added).")
         }
     }
 }
