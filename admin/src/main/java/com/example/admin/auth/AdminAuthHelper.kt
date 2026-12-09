@@ -24,16 +24,19 @@ import kotlinx.coroutines.withContext
 private const val TAG = "AdminAuth"
 
 private fun resolveAdminWebClientId(context: Context): String? {
-    return try {
+    try {
         val resId = context.resources.getIdentifier(
             "default_web_client_id",
             "string",
             context.packageName
         )
-        if (resId != 0) context.getString(resId).takeIf { it.isNotBlank() } else null
-    } catch (_: Exception) {
-        null
-    }
+        if (resId != 0) {
+            val value = context.getString(resId)
+            if (value.isNotBlank()) return value
+        }
+    } catch (_: Exception) {}
+
+    return "762685829551-ktd20kb3lmugq05vh4e91lmt45asqpdg.apps.googleusercontent.com"
 }
 
 fun attemptAdminAutoSignIn(

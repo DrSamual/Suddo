@@ -24,16 +24,21 @@ import kotlinx.coroutines.withContext
 private const val AUTH_TAG = "Auth"
 
 private fun resolveDefaultWebClientId(context: Context): String? {
-    return try {
+    // 1. Try resource lookup
+    try {
         val resId = context.resources.getIdentifier(
             "default_web_client_id",
             "string",
             context.packageName
         )
-        if (resId != 0) context.getString(resId).takeIf { it.isNotBlank() } else null
-    } catch (_: Exception) {
-        null
-    }
+        if (resId != 0) {
+            val value = context.getString(resId)
+            if (value.isNotBlank()) return value
+        }
+    } catch (_: Exception) {}
+
+    // 2. Fallback hardcoded client ID from sonorabd Firebase project
+    return "762685829551-ktd20kb3lmugq05vh4e91lmt45asqpdg.apps.googleusercontent.com"
 }
 
 /**
